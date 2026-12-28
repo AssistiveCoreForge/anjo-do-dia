@@ -1,10 +1,20 @@
 // Gera index.html criptografado a partir de site.html e da senha em senha.txt.
-// Uso: node build.mjs            (para trocar a senha, edite senha.txt e rode de novo)
-import {readFileSync, writeFileSync} from 'node:fs';
+// Uso: node build.mjs            (atualiza o conteudo com a mesma senha)
+//      node build.mjs --trocar   (depois de editar senha.txt, para mudar a senha)
+import {readFileSync, writeFileSync, existsSync} from 'node:fs';
 import {webcrypto as c} from 'node:crypto';
-const out = process.argv[2] || 'index.html';
+const args = process.argv.slice(2), force = args.includes('--trocar'), out = args.find(a => !a.startsWith('--')) || 'index.html';
 const pw = (process.env.SENHA || readFileSync('senha.txt', 'utf8')).trim();
 if (pw.length < 12) throw Error('Use uma senha com pelo menos 12 caracteres: o arquivo é público e pode ser atacado offline.');
+// Se a senha foi trocada pelo site, senha.txt fica velha: evita voltar a senha antiga sem querer.
+if (!force && existsSync(out)) {
+  const m = readFileSync(out, 'utf8').match(/D=\{s:'([^']+)',i:'([^']+)',n:(\d+),d:'([^']+)'\}/), u = s => Buffer.from(s, 'base64');
+  if (m) try {
+    const k0 = await c.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+    const k = await c.subtle.deriveKey({name: 'PBKDF2', hash: 'SHA-256', salt: u(m[1]), iterations: +m[3]}, k0, {name: 'AES-GCM', length: 256}, false, ['decrypt']);
+    await c.subtle.decrypt({name: 'AES-GCM', iv: u(m[2])}, k, u(m[4]));
+  } catch { console.error('senha.txt nao abre o ' + out + ' atual. Atualize senha.txt ou, para mudar a senha, use --trocar.'); process.exit(1); }
+}
 const ITER = 600000, salt = c.getRandomValues(new Uint8Array(16)), iv = c.getRandomValues(new Uint8Array(12));
 const base = await c.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
 const key = await c.subtle.deriveKey({name: 'PBKDF2', hash: 'SHA-256', salt, iterations: ITER}, base, {name: 'AES-GCM', length: 256}, false, ['encrypt']);
