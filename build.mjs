@@ -46,7 +46,7 @@ h1{font:600 42px/1.05 "Grenze Gotisch",serif;margin:0 0 8px}
 label{display:grid;gap:6px;color:#a9a0ba}.r{display:flex;align-items:center;gap:10px;min-height:44px}
 input,button{font:500 17px "Alegreya Sans",Candara,sans-serif}
 #pw{width:100%;min-height:48px;padding:0 12px;background:#08070b;color:#ece8f2;border:1px solid #6b6080;border-radius:4px}
-#keep{width:20px;height:20px;accent-color:#e5594c}
+#keep,#ver{width:20px;height:20px;accent-color:#e5594c}
 button{min-height:48px;border:0;border-radius:4px;background:#e5594c;color:#14060a;font-weight:700;cursor:pointer}button:disabled{opacity:.6}.g{background:none;border:1px solid #6b6080;color:#ece8f2}#gm{margin:0;color:#a9a0ba}
 :focus-visible{outline:3px solid #ece8f2;outline-offset:2px}#msg{margin:0;min-height:26px;color:#ff9489}
 </style>
@@ -54,7 +54,8 @@ button{min-height:48px;border:0;border-radius:4px;background:#e5594c;color:#1406
 <body>
 <form id="gate">
 <h1>Acesso restrito</h1>
-<label for="pw">Senha<input id="pw" type="password" autocomplete="current-password" required autofocus></label>
+<label for="pw">Senha<input id="pw" autocapitalize="none" autocorrect="off" spellcheck="false" type="password" autocomplete="current-password" required autofocus></label>
+<label class="r"><input id="ver" type="checkbox">Mostrar senha</label>
 <label class="r"><input id="keep" type="checkbox">Lembrar neste aparelho</label>
 <button id="go">Entrar</button>
 <p id="msg" role="alert"></p>
@@ -79,6 +80,7 @@ const open=async raw=>{
   const k=await S.importKey('raw',raw,'AES-GCM',false,['decrypt']);
   const h=new TextDecoder().decode(await S.decrypt({name:'AES-GCM',iv:un(D.i)},k,un(D.d)));
   return()=>{document.open();document.write(h.replace('<head>',()=>'<head>'+H));document.close()}};
+$('ver').addEventListener('change',()=>{$('pw').type=$('ver').checked?'text':'password'});
 $('gate').addEventListener('submit',async e=>{
   e.preventDefault();$('go').disabled=true;$('msg').textContent='';
   try{
