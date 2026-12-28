@@ -15,10 +15,18 @@ if (!force && existsSync(out)) {
     await c.subtle.decrypt({name: 'AES-GCM', iv: u(m[2])}, k, u(m[4]));
   } catch { console.error('senha.txt nao abre o ' + out + ' atual. Atualize senha.txt ou, para mudar a senha, use --trocar.'); process.exit(1); }
 }
+// Banco das anotacoes: endereco e chave ficam em banco.json (fora do Git) e entram no conteudo criptografado.
+// Nunca gere outra chave no lugar da atual: as anotacoes existentes deixariam de abrir.
+const bd = JSON.parse(readFileSync('banco.json', 'utf8'));
+if (!/^[\w-]{43}$/.test(bd.cofre) || Buffer.from(bd.chave, 'base64').length !== 32 || (bd.url && !/^https:\/\/[\w.-]+\.(firebaseio\.com|firebasedatabase\.app)\/?$/.test(bd.url) && !process.env.TESTE)) throw Error('banco.json invalido');
+if (!bd.url) console.warn('Aviso: banco.json sem url; as anotacoes ficam so em cada aparelho.');
+const src = readFileSync('site.html', 'utf8');
+if (src.split('/*BANCO*/null').length !== 2) throw Error('marcador BANCO ausente em site.html');
+const site = src.replace('/*BANCO*/null', () => JSON.stringify({url: bd.url, cofre: bd.cofre, chave: bd.chave}));
 const ITER = 600000, salt = c.getRandomValues(new Uint8Array(16)), iv = c.getRandomValues(new Uint8Array(12));
 const base = await c.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
 const key = await c.subtle.deriveKey({name: 'PBKDF2', hash: 'SHA-256', salt, iterations: ITER}, base, {name: 'AES-GCM', length: 256}, false, ['encrypt']);
-const data = await c.subtle.encrypt({name: 'AES-GCM', iv}, key, readFileSync('site.html'));
+const data = await c.subtle.encrypt({name: 'AES-GCM', iv}, key, Buffer.from(site));
 const PWA = '<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png" type="image/png"><link rel="apple-touch-icon" href="icon-apple.png"><meta name="theme-color" content="#0d0b12"><meta name="apple-mobile-web-app-title" content="Anjo do dia">';
 const b = x => Buffer.from(x).toString('base64');
 writeFileSync(out, `<!DOCTYPE html>
