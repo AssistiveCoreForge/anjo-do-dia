@@ -19,6 +19,7 @@ const ITER = 600000, salt = c.getRandomValues(new Uint8Array(16)), iv = c.getRan
 const base = await c.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
 const key = await c.subtle.deriveKey({name: 'PBKDF2', hash: 'SHA-256', salt, iterations: ITER}, base, {name: 'AES-GCM', length: 256}, false, ['encrypt']);
 const data = await c.subtle.encrypt({name: 'AES-GCM', iv}, key, readFileSync('site.html'));
+const PWA = '<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png" type="image/png"><link rel="apple-touch-icon" href="icon-apple.png"><meta name="theme-color" content="#0d0b12"><meta name="apple-mobile-web-app-title" content="Anjo do dia">';
 const b = x => Buffer.from(x).toString('base64');
 writeFileSync(out, `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -27,7 +28,8 @@ writeFileSync(out, `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Acesso restrito</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Grenze+Gotisch:wght@600&display=swap">
+${PWA}
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Grenze+Gotisch:wght@500;600&display=swap">
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box}html,body{height:100%}
 body{margin:0;display:grid;place-items:center;padding:20px;background:#0d0b12;color:#ece8f2;font:17px/1.5 "Alegreya Sans",Candara,sans-serif}
@@ -37,7 +39,7 @@ label{display:grid;gap:6px;color:#a9a0ba}.r{display:flex;align-items:center;gap:
 input,button{font:500 17px "Alegreya Sans",Candara,sans-serif}
 #pw{width:100%;min-height:48px;padding:0 12px;background:#08070b;color:#ece8f2;border:1px solid #6b6080;border-radius:4px}
 #keep{width:20px;height:20px;accent-color:#e5594c}
-button{min-height:48px;border:0;border-radius:4px;background:#e5594c;color:#14060a;font-weight:700;cursor:pointer}button:disabled{opacity:.6}
+button{min-height:48px;border:0;border-radius:4px;background:#e5594c;color:#14060a;font-weight:700;cursor:pointer}button:disabled{opacity:.6}.g{background:none;border:1px solid #6b6080;color:#ece8f2}#gm{margin:0;color:#a9a0ba}
 :focus-visible{outline:3px solid #ece8f2;outline-offset:2px}#msg{margin:0;min-height:26px;color:#ff9489}
 </style>
 </head>
@@ -48,16 +50,27 @@ button{min-height:48px;border:0;border-radius:4px;background:#e5594c;color:#1406
 <label class="r"><input id="keep" type="checkbox">Lembrar neste aparelho</label>
 <button id="go">Entrar</button>
 <p id="msg" role="alert"></p>
+<button type="button" id="gi" class="g" hidden>Instalar app</button>
+<p id="gm" role="status" hidden></p>
 </form>
 <script>
 (()=>{
-const D={s:'${b(salt)}',i:'${b(iv)}',n:${ITER},d:'${b(data)}'},K='anjos-chave';
+const D={s:'${b(salt)}',i:'${b(iv)}',n:${ITER},d:'${b(data)}'},K='anjos-chave',H='${PWA}';
+// o convite de instalacao pode chegar antes de a senha ser digitada
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();window.convite=e;const b=document.getElementById('gi');if(b)b.hidden=false});
+const alone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+document.getElementById('gi').hidden=alone||!ios;
+document.getElementById('gi').addEventListener('click',async()=>{const b=document.getElementById('gi'),t=document.getElementById('gm');
+  if(window.convite){const c=window.convite;window.convite=null;b.hidden=true;try{await c.prompt()}catch{}}
+  else{t.hidden=false;t.textContent='No iPhone ou iPad, toque em Compartilhar e depois em “Adicionar à Tela de Início”.'}});
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 const $=i=>document.getElementById(i),un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),S=crypto.subtle;
 const drop=()=>{try{sessionStorage.removeItem(K);localStorage.removeItem(K)}catch{}};
 const open=async raw=>{
   const k=await S.importKey('raw',raw,'AES-GCM',false,['decrypt']);
   const h=new TextDecoder().decode(await S.decrypt({name:'AES-GCM',iv:un(D.i)},k,un(D.d)));
-  return()=>{document.open();document.write(h);document.close()}};
+  return()=>{document.open();document.write(h.replace('<head>',()=>'<head>'+H));document.close()}};
 $('gate').addEventListener('submit',async e=>{
   e.preventDefault();$('go').disabled=true;$('msg').textContent='';
   try{
