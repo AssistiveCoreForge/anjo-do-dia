@@ -1,0 +1,69 @@
+// Gera index.html criptografado a partir de site.html e da senha em senha.txt.
+// Uso: node build.mjs            (para trocar a senha, edite senha.txt e rode de novo)
+import {readFileSync, writeFileSync} from 'node:fs';
+import {webcrypto as c} from 'node:crypto';
+const out = process.argv[2] || 'index.html';
+const pw = (process.env.SENHA || readFileSync('senha.txt', 'utf8')).trim();
+if (pw.length < 12) throw Error('Use uma senha com pelo menos 12 caracteres: o arquivo é público e pode ser atacado offline.');
+const ITER = 600000, salt = c.getRandomValues(new Uint8Array(16)), iv = c.getRandomValues(new Uint8Array(12));
+const base = await c.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+const key = await c.subtle.deriveKey({name: 'PBKDF2', hash: 'SHA-256', salt, iterations: ITER}, base, {name: 'AES-GCM', length: 256}, false, ['encrypt']);
+const data = await c.subtle.encrypt({name: 'AES-GCM', iv}, key, readFileSync('site.html'));
+const b = x => Buffer.from(x).toString('base64');
+writeFileSync(out, `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Acesso restrito</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Grenze+Gotisch:wght@600&display=swap">
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;display:grid;place-items:center;padding:20px;background:#0d0b12;color:#ece8f2;font:17px/1.5 "Alegreya Sans",Candara,sans-serif}
+form{width:min(100%,340px);display:grid;gap:14px}
+h1{font:600 42px/1.05 "Grenze Gotisch",serif;margin:0 0 8px}
+label{display:grid;gap:6px;color:#a9a0ba}.r{display:flex;align-items:center;gap:10px;min-height:44px}
+input,button{font:500 17px "Alegreya Sans",Candara,sans-serif}
+#pw{width:100%;min-height:48px;padding:0 12px;background:#08070b;color:#ece8f2;border:1px solid #6b6080;border-radius:4px}
+#keep{width:20px;height:20px;accent-color:#e5594c}
+button{min-height:48px;border:0;border-radius:4px;background:#e5594c;color:#14060a;font-weight:700;cursor:pointer}button:disabled{opacity:.6}
+:focus-visible{outline:3px solid #ece8f2;outline-offset:2px}#msg{margin:0;min-height:26px;color:#ff9489}
+</style>
+</head>
+<body>
+<form id="gate">
+<h1>Acesso restrito</h1>
+<label for="pw">Senha<input id="pw" type="password" autocomplete="current-password" required autofocus></label>
+<label class="r"><input id="keep" type="checkbox">Lembrar neste aparelho</label>
+<button id="go">Entrar</button>
+<p id="msg" role="alert"></p>
+</form>
+<script>
+(()=>{
+const D={s:'${b(salt)}',i:'${b(iv)}',n:${ITER},d:'${b(data)}'},K='anjos-chave';
+const $=i=>document.getElementById(i),un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),S=crypto.subtle;
+const drop=()=>{try{sessionStorage.removeItem(K);localStorage.removeItem(K)}catch{}};
+const open=async raw=>{
+  const k=await S.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+  const h=new TextDecoder().decode(await S.decrypt({name:'AES-GCM',iv:un(D.i)},k,un(D.d)));
+  return()=>{document.open();document.write(h);document.close()}};
+$('gate').addEventListener('submit',async e=>{
+  e.preventDefault();$('go').disabled=true;$('msg').textContent='';
+  try{
+    const p=await S.importKey('raw',new TextEncoder().encode($('pw').value.trim()),'PBKDF2',false,['deriveBits']);
+    const raw=new Uint8Array(await S.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:un(D.s),iterations:D.n},p,256));
+    const show=await open(raw);
+    try{($('keep').checked?localStorage:sessionStorage).setItem(K,btoa(String.fromCharCode(...raw)))}catch{}
+    show();
+  }catch{$('msg').textContent='Senha incorreta. Tente de novo.';$('go').disabled=false;$('pw').select()}
+});
+let k;try{k=sessionStorage.getItem(K)||localStorage.getItem(K)}catch{}
+// espera a pagina carregar: durante a leitura, document.open() nao substitui o documento
+if(k)addEventListener('load',()=>setTimeout(()=>Promise.resolve().then(()=>open(un(k))).then(f=>f(),drop)));
+})();
+</script>
+</body>
+</html>
+`);
+console.log('gerado', out);
